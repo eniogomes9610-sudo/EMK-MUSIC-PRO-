@@ -1,0 +1,6 @@
+{
+  "name": "EMK Music Global",
+  "description": "Plataforma mundial de distribuição musical, gestão inteligente de royalties com ledger contabilístico imutável e independência para artistas e editoras pela EMK Business.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

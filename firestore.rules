@@ -1,0 +1,960 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Hardened Global Primitives
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'eniogomes9610@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 3 && val.size() <= 200 && val.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function ownsArtist(artistId) {
+      return isValidId(artistId) &&
+        exists(/databases/$(database)/documents/artists/$(artistId)) &&
+        get(/databases/$(database)/documents/artists/$(artistId)).data.ownerId == request.auth.uid;
+    }
+
+    function ownsArtistAfter(artistId) {
+      return isValidId(artistId) &&
+        existsAfter(/databases/$(database)/documents/artists/$(artistId)) &&
+        getAfter(/databases/$(database)/documents/artists/$(artistId)).data.ownerId == request.auth.uid;
+    }
+
+    function ownsRelease(releaseId) {
+      return isValidId(releaseId) &&
+        exists(/databases/$(database)/documents/releases/$(releaseId)) &&
+        get(/databases/$(database)/documents/releases/$(releaseId)).data.ownerId == request.auth.uid;
+    }
+
+    function ownsReleaseAfter(releaseId) {
+      return isValidId(releaseId) &&
+        existsAfter(/databases/$(database)/documents/releases/$(releaseId)) &&
+        getAfter(/databases/$(database)/documents/releases/$(releaseId)).data.ownerId == request.auth.uid;
+    }
+
+    function hasAtomicPayoutDebit(ledgerEntryId, amountUsd) {
+      return isValidId(ledgerEntryId) &&
+        existsAfter(/databases/$(database)/documents/royalty_ledger/$(ledgerEntryId)) &&
+        getAfter(/databases/$(database)/documents/royalty_ledger/$(ledgerEntryId)).data.ownerId == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/royalty_ledger/$(ledgerEntryId)).data.entryType == 'payout_debit' &&
+        getAfter(/databases/$(database)/documents/royalty_ledger/$(ledgerEntryId)).data.direction == 'debit' &&
+        getAfter(/databases/$(database)/documents/royalty_ledger/$(ledgerEntryId)).data.amountUsd == amountUsd;
+    }
+
+    function hasAtomicListenFee(txId) {
+      return isValidId(txId) &&
+        existsAfter(/databases/$(database)/documents/transactions/$(txId)) &&
+        getAfter(/databases/$(database)/documents/transactions/$(txId)).data.ownerId == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/transactions/$(txId)).data.transactionType == 'stream_listen_fee' &&
+        getAfter(/databases/$(database)/documents/transactions/$(txId)).data.amountUsd >= 1;
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+
+    function isValidProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'accountType', 'role', 'country', 'verificationStatus', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'stageName', 'accountType', 'role', 'country', 'bio', 'verificationStatus', 'kycDocumentRef', 'sandboxSeeded', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isValidEmail(data.email) &&
+        isNonEmptyString(data.displayName, 120) &&
+        isOptionalString(data, 'stageName', 120) &&
+        data.accountType in ['artist', 'label'] &&
+        data.role in ['artist', 'label', 'admin'] &&
+        isNonEmptyString(data.country, 80) &&
+        isOptionalString(data, 'bio', 600) &&
+        data.verificationStatus in ['unverified', 'pending', 'verified', 'rejected'] &&
+        isOptionalString(data, 'kycDocumentRef', 120) &&
+        (!('sandboxSeeded' in data) || data.sandboxSeeded is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isValidEmail(data.email) &&
+        isValidId(data.grantedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidArtist(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'primaryGenre', 'country', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'primaryGenre', 'country', 'labelId', 'spotifyUri', 'appleArtistId', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isNonEmptyString(data.name, 120) &&
+        isNonEmptyString(data.primaryGenre, 60) &&
+        isNonEmptyString(data.country, 80) &&
+        isOptionalString(data, 'labelId', 128) &&
+        isOptionalString(data, 'spotifyUri', 160) &&
+        isOptionalString(data, 'appleArtistId', 160) &&
+        data.status in ['active', 'archived'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLabel(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'taxCountry', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'taxCountry', 'registrationCode', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isNonEmptyString(data.name, 120) &&
+        isNonEmptyString(data.taxCountry, 80) &&
+        isOptionalString(data, 'registrationCode', 80) &&
+        data.status in ['active', 'archived'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidArtistMember(data) {
+      return data.keys().hasAll(['ownerId', 'artistId', 'artistName', 'memberName', 'memberEmail', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'artistId', 'artistName', 'memberName', 'memberEmail', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.artistId) &&
+        isNonEmptyString(data.artistName, 120) &&
+        isNonEmptyString(data.memberName, 120) &&
+        isValidEmail(data.memberEmail) &&
+        data.role in ['manager', 'producer', 'accountant', 'viewer'] &&
+        data.status in ['invited', 'active', 'revoked'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRelease(data) {
+      return data.keys().hasAll(['ownerId', 'artistId', 'artistName', 'title', 'releaseType', 'upc', 'genre', 'language', 'releaseDate', 'coverTheme', 'metadataValidated', 'distributionMode', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'artistId', 'artistName', 'labelName', 'title', 'releaseType', 'upc', 'genre', 'language', 'releaseDate', 'coverTheme', 'coverFileName', 'metadataValidated', 'distributionMode', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.artistId) &&
+        isNonEmptyString(data.artistName, 120) &&
+        isOptionalString(data, 'labelName', 120) &&
+        isNonEmptyString(data.title, 160) &&
+        data.releaseType in ['single', 'ep', 'album'] &&
+        data.upc is string && data.upc.size() >= 6 && data.upc.size() <= 32 &&
+        isNonEmptyString(data.genre, 60) &&
+        data.language is string && data.language.size() >= 2 && data.language.size() <= 40 &&
+        data.releaseDate is string && data.releaseDate.size() >= 4 && data.releaseDate.size() <= 20 &&
+        isNonEmptyString(data.coverTheme, 40) &&
+        isOptionalString(data, 'coverFileName', 160) &&
+        data.metadataValidated is bool &&
+        data.distributionMode in ['sandbox', 'commercial_hold'] &&
+        data.status in ['draft', 'validating', 'ready', 'delivered_sandbox', 'takedown_requested', 'taken_down'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTrack(data) {
+      return data.keys().hasAll(['ownerId', 'releaseId', 'title', 'trackNumber', 'isrc', 'durationSec', 'explicit', 'audioFileName', 'audioFormat', 'sampleRateHz', 'bitDepth', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'releaseId', 'title', 'trackNumber', 'isrc', 'durationSec', 'explicit', 'audioFileName', 'audioFormat', 'sampleRateHz', 'bitDepth', 'createdAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.releaseId) &&
+        isNonEmptyString(data.title, 160) &&
+        data.trackNumber is number && data.trackNumber >= 1 && data.trackNumber <= 99 &&
+        data.isrc is string && data.isrc.size() >= 6 && data.isrc.size() <= 32 &&
+        data.durationSec is number && data.durationSec >= 10 && data.durationSec <= 7200 &&
+        data.explicit is bool &&
+        isNonEmptyString(data.audioFileName, 180) &&
+        data.audioFormat in ['WAV', 'FLAC', 'MP3'] &&
+        data.sampleRateHz is number && data.sampleRateHz >= 22050 && data.sampleRateHz <= 192000 &&
+        data.bitDepth is number && data.bitDepth >= 16 && data.bitDepth <= 32 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidContributor(data) {
+      return data.keys().hasAll(['ownerId', 'releaseId', 'fullName', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'releaseId', 'fullName', 'role', 'ipiNumber', 'email', 'createdAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.releaseId) &&
+        isNonEmptyString(data.fullName, 120) &&
+        data.role in ['composer', 'producer', 'performer', 'lyricist', 'mixing', 'mastering'] &&
+        isOptionalString(data, 'ipiNumber', 40) &&
+        isOptionalString(data, 'email', 200) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRoyaltySplit(data) {
+      return data.keys().hasAll(['ownerId', 'releaseId', 'releaseTitle', 'collaboratorName', 'collaboratorEmail', 'role', 'percentage', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'releaseId', 'releaseTitle', 'collaboratorName', 'collaboratorEmail', 'role', 'percentage', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.releaseId) &&
+        isNonEmptyString(data.releaseTitle, 160) &&
+        isNonEmptyString(data.collaboratorName, 120) &&
+        isValidEmail(data.collaboratorEmail) &&
+        isNonEmptyString(data.role, 60) &&
+        data.percentage is number && data.percentage > 0 && data.percentage <= 100 &&
+        data.status in ['proposed', 'accepted', 'locked'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDelivery(data) {
+      return data.keys().hasAll(['ownerId', 'releaseId', 'releaseTitle', 'dsp', 'territoryScope', 'aggregatorMode', 'status', 'externalRef', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'releaseId', 'releaseTitle', 'dsp', 'territoryScope', 'aggregatorMode', 'status', 'externalRef', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.releaseId) &&
+        isNonEmptyString(data.releaseTitle, 160) &&
+        data.dsp in ['Spotify', 'Apple Music', 'YouTube Music', 'TikTok', 'Deezer', 'Amazon Music', 'Boomplay', 'Audiomack'] &&
+        isNonEmptyString(data.territoryScope, 80) &&
+        data.aggregatorMode in ['sandbox_labelgrid', 'pending_agreement'] &&
+        data.status in ['queued', 'validating', 'delivered_sandbox', 'update_sent', 'takedown_sent'] &&
+        isNonEmptyString(data.externalRef, 120) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStoreReport(data) {
+      return data.keys().hasAll(['ownerId', 'dsp', 'periodMonth', 'territory', 'releaseId', 'releaseTitle', 'streamsCount', 'grossAmountUsd', 'currency', 'reconciled', 'sourceMode', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'dsp', 'periodMonth', 'territory', 'releaseId', 'releaseTitle', 'streamsCount', 'grossAmountUsd', 'currency', 'reconciled', 'sourceMode', 'createdAt']) &&
+        isValidId(data.ownerId) &&
+        isNonEmptyString(data.dsp, 60) &&
+        data.periodMonth is string && data.periodMonth.size() == 7 && data.periodMonth.matches('^[0-9]{4}-[0-9]{2}$') &&
+        data.territory is string && data.territory.size() >= 2 && data.territory.size() <= 60 &&
+        isValidId(data.releaseId) &&
+        isNonEmptyString(data.releaseTitle, 160) &&
+        data.streamsCount is number && data.streamsCount >= 0 && data.streamsCount <= 1000000000 &&
+        data.grossAmountUsd is number && data.grossAmountUsd >= 0 && data.grossAmountUsd <= 10000000 &&
+        isNonEmptyString(data.currency, 10) &&
+        data.reconciled is bool &&
+        data.sourceMode in ['sandbox_statement', 'manual_import'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.keys().hasAll(['ownerId', 'entryType', 'direction', 'amountUsd', 'referenceId', 'description', 'reconciled', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'entryType', 'direction', 'amountUsd', 'referenceId', 'description', 'dsp', 'periodMonth', 'reconciled', 'createdAt']) &&
+        isValidId(data.ownerId) &&
+        data.entryType in ['royalty_credit', 'platform_commission', 'split_allocation', 'adjustment', 'payout_debit', 'payout_reversal'] &&
+        data.direction in ['credit', 'debit'] &&
+        data.amountUsd is number && data.amountUsd > 0 && data.amountUsd <= 10000000 &&
+        isNonEmptyString(data.referenceId, 128) &&
+        isNonEmptyString(data.description, 240) &&
+        isOptionalString(data, 'dsp', 60) &&
+        isOptionalString(data, 'periodMonth', 10) &&
+        data.reconciled is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPayoutRequest(data) {
+      return data.keys().hasAll(['ownerId', 'artistName', 'amountUsd', 'method', 'destinationLabel', 'destinationAccount', 'status', 'ledgerEntryId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'artistName', 'amountUsd', 'method', 'destinationLabel', 'destinationAccount', 'status', 'ledgerEntryId', 'adminNote', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isNonEmptyString(data.artistName, 120) &&
+        data.amountUsd is number && data.amountUsd >= 10 && data.amountUsd <= 1000000 &&
+        data.method in ['bank_transfer_iban', 'multicaixa_express', 'wise_international', 'payoneer'] &&
+        isNonEmptyString(data.destinationLabel, 120) &&
+        data.destinationAccount is string && data.destinationAccount.size() >= 4 && data.destinationAccount.size() <= 120 &&
+        data.status in ['requested', 'under_review', 'approved', 'paid', 'rejected'] &&
+        isValidId(data.ledgerEntryId) &&
+        isOptionalString(data, 'adminNote', 240) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubscription(data) {
+      return data.keys().hasAll(['ownerId', 'planCode', 'billingCycle', 'priceUsd', 'status', 'releasesQuota', 'royaltySharePct', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'planCode', 'billingCycle', 'priceUsd', 'status', 'releasesQuota', 'royaltySharePct', 'gatewayNote', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.planCode in ['starter_free', 'artist_pro', 'label_global', 'pay_per_release'] &&
+        data.billingCycle in ['monthly', 'annual', 'per_release'] &&
+        data.priceUsd is number && data.priceUsd >= 0 && data.priceUsd <= 10000 &&
+        data.status in ['active_sandbox', 'pending_approval', 'cancelled'] &&
+        data.releasesQuota is number && data.releasesQuota >= 1 && data.releasesQuota <= 10000 &&
+        data.royaltySharePct is number && data.royaltySharePct >= 50 && data.royaltySharePct <= 100 &&
+        isOptionalString(data, 'gatewayNote', 200) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['ownerId', 'transactionType', 'planOrReleaseRef', 'amountUsd', 'currency', 'paymentChannel', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'transactionType', 'planOrReleaseRef', 'amountUsd', 'currency', 'paymentChannel', 'status', 'createdAt']) &&
+        isValidId(data.ownerId) &&
+        data.transactionType in ['subscription_charge', 'release_fee', 'refund', 'stream_listen_fee', 'stream_wallet_topup'] &&
+        isNonEmptyString(data.planOrReleaseRef, 160) &&
+        data.amountUsd is number && data.amountUsd >= 0 && data.amountUsd <= 100000 &&
+        isNonEmptyString(data.currency, 10) &&
+        data.paymentChannel in ['sandbox_test', 'angola_local_pending', 'international_pending'] &&
+        data.status in ['simulated_paid', 'pending_gateway', 'refunded'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorEmail', 'action', 'entityType', 'entityId', 'summary', 'severity', 'createdAt']) &&
+        data.keys().hasOnly(['actorUid', 'actorEmail', 'action', 'entityType', 'entityId', 'summary', 'severity', 'createdAt']) &&
+        isValidId(data.actorUid) &&
+        isValidEmail(data.actorEmail) &&
+        isNonEmptyString(data.action, 80) &&
+        isNonEmptyString(data.entityType, 60) &&
+        isNonEmptyString(data.entityId, 128) &&
+        isNonEmptyString(data.summary, 300) &&
+        data.severity in ['info', 'warning', 'critical'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPublishedRelease(data) {
+      return data.keys().hasAll(['ownerId', 'releaseId', 'title', 'artistName', 'releaseType', 'genre', 'language', 'releaseDate', 'upc', 'coverTheme', 'primaryTrackId', 'primaryTrackTitle', 'primaryAudioFormat', 'primaryDurationSec', 'trackCount', 'dsps', 'status', 'publishedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'releaseId', 'title', 'artistName', 'labelName', 'releaseType', 'genre', 'language', 'releaseDate', 'upc', 'coverTheme', 'primaryTrackId', 'primaryTrackTitle', 'primaryAudioFormat', 'primaryDurationSec', 'trackCount', 'dsps', 'pricePerListenUsd', 'status', 'publishedAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.releaseId) &&
+        isNonEmptyString(data.title, 160) &&
+        isNonEmptyString(data.artistName, 120) &&
+        isOptionalString(data, 'labelName', 120) &&
+        data.releaseType in ['single', 'ep', 'album'] &&
+        isNonEmptyString(data.genre, 60) &&
+        data.language is string && data.language.size() >= 2 && data.language.size() <= 40 &&
+        data.releaseDate is string && data.releaseDate.size() >= 4 && data.releaseDate.size() <= 20 &&
+        data.upc is string && data.upc.size() >= 6 && data.upc.size() <= 32 &&
+        isNonEmptyString(data.coverTheme, 40) &&
+        isValidId(data.primaryTrackId) &&
+        isNonEmptyString(data.primaryTrackTitle, 160) &&
+        data.primaryAudioFormat in ['WAV', 'FLAC', 'MP3'] &&
+        data.primaryDurationSec is number && data.primaryDurationSec >= 10 && data.primaryDurationSec <= 7200 &&
+        data.trackCount is number && data.trackCount >= 1 && data.trackCount <= 99 &&
+        data.dsps is list && data.dsps.size() <= 12 && (data.dsps.size() == 0 || data.dsps[0] is string) &&
+        (!('pricePerListenUsd' in data) || (data.pricePerListenUsd is number && data.pricePerListenUsd >= 0 && data.pricePerListenUsd <= 100)) &&
+        data.status in ['ready', 'delivered_sandbox'] &&
+        data.publishedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTrackPlay(data) {
+      return data.keys().hasAll(['ownerId', 'listenerUid', 'releaseId', 'releaseTitle', 'trackId', 'trackTitle', 'countryCode', 'countryName', 'source', 'playedAt']) &&
+        data.keys().hasOnly(['ownerId', 'listenerUid', 'releaseId', 'releaseTitle', 'trackId', 'trackTitle', 'countryCode', 'countryName', 'source', 'costUsd', 'billingStatus', 'transactionId', 'playedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.listenerUid) &&
+        isValidId(data.releaseId) &&
+        isNonEmptyString(data.releaseTitle, 160) &&
+        isValidId(data.trackId) &&
+        isNonEmptyString(data.trackTitle, 160) &&
+        data.countryCode is string && data.countryCode.size() == 2 && data.countryCode.matches('^[A-Z]{2}$') &&
+        data.countryName is string && data.countryName.size() >= 2 && data.countryName.size() <= 80 &&
+        data.source in ['released_player', 'studio_player', 'public_portal'] &&
+        (!('costUsd' in data) || (data.costUsd is number && data.costUsd >= 0 && data.costUsd <= 100)) &&
+        (!('billingStatus' in data) || data.billingStatus in ['paid_usd', 'admin_free']) &&
+        isOptionalString(data, 'transactionId', 128) &&
+        data.playedAt is timestamp;
+    }
+
+    function isValidAffiliateCode(data) {
+      return data.keys().hasAll(['code', 'ownerId', 'displayName', 'commissionRatePct', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['code', 'ownerId', 'displayName', 'commissionRatePct', 'status', 'createdAt', 'updatedAt']) &&
+        data.code is string && data.code.size() >= 4 && data.code.size() <= 24 && data.code.matches('^[A-Z0-9_\\-]+$') &&
+        isValidId(data.ownerId) &&
+        isNonEmptyString(data.displayName, 100) &&
+        data.commissionRatePct is number && data.commissionRatePct >= 5 && data.commissionRatePct <= 35 &&
+        data.status in ['active', 'paused'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAffiliateReferral(data) {
+      return data.keys().hasAll(['affiliateUid', 'affiliateCode', 'referredUid', 'referredName', 'referralType', 'grossAmountUsd', 'commissionRatePct', 'commissionUsd', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['affiliateUid', 'affiliateCode', 'referredUid', 'referredName', 'referralType', 'grossAmountUsd', 'commissionRatePct', 'commissionUsd', 'status', 'ledgerEntryId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.affiliateUid) &&
+        data.affiliateCode is string && data.affiliateCode.size() >= 4 && data.affiliateCode.size() <= 24 && data.affiliateCode.matches('^[A-Z0-9_\\-]+$') &&
+        isValidId(data.referredUid) &&
+        isNonEmptyString(data.referredName, 120) &&
+        data.referralType in ['artist_signup', 'plan_subscription', 'stream_pack'] &&
+        data.grossAmountUsd is number && data.grossAmountUsd >= 0 && data.grossAmountUsd <= 10000 &&
+        data.commissionRatePct is number && data.commissionRatePct >= 5 && data.commissionRatePct <= 35 &&
+        data.commissionUsd is number && data.commissionUsd >= 0 && data.commissionUsd <= 3500 &&
+        data.status in ['pending', 'approved', 'settled', 'rejected'] &&
+        isOptionalString(data, 'ledgerEntryId', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function hasAtomicAffiliateLedgerCredit(entryId, amount) {
+      return isValidId(entryId) &&
+        existsAfter(/databases/$(database)/documents/royalty_ledger/$(entryId)) &&
+        getAfter(/databases/$(database)/documents/royalty_ledger/$(entryId)).data.ownerId == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/royalty_ledger/$(entryId)).data.entryType == 'royalty_credit' &&
+        getAfter(/databases/$(database)/documents/royalty_ledger/$(entryId)).data.direction == 'credit' &&
+        getAfter(/databases/$(database)/documents/royalty_ledger/$(entryId)).data.amountUsd >= amount;
+    }
+
+    // =========================================================================
+    // Collection Rules (All 20 Collections — Complete Exhaustive Ruleset)
+    // =========================================================================
+
+    // 1. Profiles (PII Isolated to Owner or Admin)
+    match /profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().email == request.auth.token.email &&
+        userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (incoming().role in ['artist', 'label'] && incoming().verificationStatus == 'unverified')
+        );
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'verificationStatus', 'updatedAt', 'displayName', 'stageName', 'country', 'bio', 'accountType', 'kycDocumentRef', 'sandboxSeeded'])) ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'stageName', 'country', 'bio', 'accountType', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['sandboxSeeded', 'updatedAt']) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'kycDocumentRef', 'updatedAt']) &&
+                incoming().verificationStatus == 'pending' &&
+                existing().verificationStatus in ['unverified', 'rejected']
+              )
+            )
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 2. Admins Registry
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(userId) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().uid == userId &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isBootstrappedAdmin() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    // 3. Artists
+    match /artists/{artistId} {
+      allow get: if isSignedIn() && isValidId(artistId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(artistId) &&
+        isValidArtist(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(artistId) &&
+        isValidArtist(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'primaryGenre', 'country', 'labelId', 'spotifyUri', 'appleArtistId', 'status', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(artistId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 4. Labels
+    match /labels/{labelId} {
+      allow get: if isSignedIn() && isValidId(labelId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(labelId) &&
+        isValidLabel(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(labelId) &&
+        isValidLabel(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'taxCountry', 'registrationCode', 'status', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(labelId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 5. Artist Members (Master Gate: Artist Owned by Actor)
+    match /artist_members/{memberId} {
+      allow get: if isSignedIn() && isValidId(memberId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(memberId) &&
+        isValidArtistMember(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (ownsArtist(incoming().artistId) || isAdmin());
+      allow update: if isVerifiedUser() &&
+        isValidId(memberId) &&
+        isValidArtistMember(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().artistId == existing().artistId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'memberName', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(memberId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 6. Releases (Master Gate: Artist Owned by Actor + Terminal State Lock)
+    match /releases/{releaseId} {
+      allow get: if isSignedIn() && isValidId(releaseId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(releaseId) &&
+        isValidRelease(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (ownsArtist(incoming().artistId) || ownsArtistAfter(incoming().artistId) || isAdmin());
+      allow update: if isVerifiedUser() &&
+        isValidId(releaseId) &&
+        isValidRelease(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().artistId == existing().artistId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'metadataValidated', 'distributionMode', 'title', 'genre', 'language', 'releaseDate', 'labelName', 'coverTheme', 'coverFileName', 'updatedAt'])) ||
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().status != 'taken_down' &&
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'genre', 'language', 'releaseDate', 'labelName', 'coverTheme', 'coverFileName', 'metadataValidated', 'updatedAt']) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'metadataValidated', 'updatedAt']) &&
+                incoming().status in ['draft', 'validating', 'ready', 'delivered_sandbox', 'takedown_requested']
+              )
+            )
+          )
+        );
+      allow delete: if isVerifiedUser() &&
+        isValidId(releaseId) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 7. Tracks (Master Gate: Release Owned by Actor)
+    match /tracks/{trackId} {
+      allow get: if isSignedIn() && isValidId(trackId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(trackId) &&
+        isValidTrack(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (ownsRelease(incoming().releaseId) || ownsReleaseAfter(incoming().releaseId) || isAdmin());
+      allow update: if isVerifiedUser() &&
+        isValidId(trackId) &&
+        isValidTrack(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().releaseId == existing().releaseId &&
+        incoming().isrc == existing().isrc &&
+        incoming().createdAt == existing().createdAt &&
+        (existing().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'trackNumber', 'durationSec', 'explicit', 'audioFileName', 'audioFormat', 'sampleRateHz', 'bitDepth']);
+      allow delete: if isVerifiedUser() && isValidId(trackId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 8. Contributors (Master Gate: Release Owned by Actor)
+    match /contributors/{contributorId} {
+      allow get: if isSignedIn() && isValidId(contributorId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(contributorId) &&
+        isValidContributor(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (ownsRelease(incoming().releaseId) || ownsReleaseAfter(incoming().releaseId) || isAdmin());
+      allow update: if isVerifiedUser() &&
+        isValidId(contributorId) &&
+        isValidContributor(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().releaseId == existing().releaseId &&
+        incoming().createdAt == existing().createdAt &&
+        (existing().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'ipiNumber', 'email']);
+      allow delete: if isVerifiedUser() && isValidId(contributorId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 9. Royalty Splits (Master Gate: Release Owned by Actor)
+    match /royalty_splits/{splitId} {
+      allow get: if isSignedIn() && isValidId(splitId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(splitId) &&
+        isValidRoyaltySplit(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (ownsRelease(incoming().releaseId) || ownsReleaseAfter(incoming().releaseId) || isAdmin());
+      allow update: if isVerifiedUser() &&
+        isValidId(splitId) &&
+        isValidRoyaltySplit(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().releaseId == existing().releaseId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'percentage', 'role', 'updatedAt'])) ||
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().status != 'locked' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'percentage', 'role', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser() &&
+        isValidId(splitId) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 10. Distribution Deliveries (Master Gate: Release Owned by Actor)
+    match /distribution_deliveries/{deliveryId} {
+      allow get: if isSignedIn() && isValidId(deliveryId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(deliveryId) &&
+        isValidDelivery(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (ownsRelease(incoming().releaseId) || ownsReleaseAfter(incoming().releaseId) || isAdmin());
+      allow update: if isVerifiedUser() &&
+        isValidId(deliveryId) &&
+        isValidDelivery(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().releaseId == existing().releaseId &&
+        incoming().dsp == existing().dsp &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'externalRef', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(deliveryId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 11. Store Reports (Master Gate: Release Owned by Actor)
+    match /store_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(reportId) &&
+        isValidStoreReport(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (ownsRelease(incoming().releaseId) || ownsReleaseAfter(incoming().releaseId) || isAdmin());
+      allow update: if isVerifiedUser() &&
+        isValidId(reportId) &&
+        isValidStoreReport(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().releaseId == existing().releaseId &&
+        incoming().createdAt == existing().createdAt &&
+        (existing().ownerId == request.auth.uid || isAdmin()) &&
+        existing().reconciled == false &&
+        incoming().reconciled == true &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['reconciled']);
+      allow delete: if isVerifiedUser() && isValidId(reportId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 12. Royalty Ledger (STRICTLY IMMUTABLE ACCOUNTING LEDGER)
+    match /royalty_ledger/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(entryId) &&
+        isValidLedgerEntry(incoming()) &&
+        incoming().createdAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().ownerId == request.auth.uid &&
+            incoming().entryType in ['royalty_credit', 'platform_commission', 'split_allocation', 'payout_debit']
+          )
+        );
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(entryId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 13. Payout Requests (Atomic Ledger Debit Sync + Terminal State Locking)
+    match /payout_requests/{payoutId} {
+      allow get: if isSignedIn() && isValidId(payoutId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(payoutId) &&
+        isValidPayoutRequest(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'requested' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        hasAtomicPayoutDebit(incoming().ledgerEntryId, incoming().amountUsd);
+      allow update: if isVerifiedUser() &&
+        isValidId(payoutId) &&
+        isValidPayoutRequest(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().amountUsd == existing().amountUsd &&
+        incoming().ledgerEntryId == existing().ledgerEntryId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        existing().status in ['requested', 'under_review', 'approved'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(payoutId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 14. Subscriptions (Admin Free-Pass Enforced Server-Side)
+    match /subscriptions/{subscriptionId} {
+      allow get: if isSignedIn() && isValidId(subscriptionId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(subscriptionId) &&
+        isValidSubscription(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().planCode == 'starter_free' &&
+            incoming().priceUsd == 0 &&
+            incoming().status == 'active_sandbox' &&
+            incoming().releasesQuota <= 5 &&
+            incoming().royaltySharePct == 85
+          ) ||
+          (
+            incoming().planCode in ['artist_pro', 'label_global', 'pay_per_release'] &&
+            incoming().status == 'pending_approval' &&
+            incoming().priceUsd > 0
+          )
+        );
+      allow update: if isVerifiedUser() &&
+        isValidId(subscriptionId) &&
+        isValidSubscription(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['planCode', 'billingCycle', 'priceUsd', 'status', 'releasesQuota', 'royaltySharePct', 'gatewayNote', 'updatedAt'])
+          ) ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['gatewayNote', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(subscriptionId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 15. Transactions (Append-Only Billing History)
+    match /transactions/{transactionId} {
+      allow get: if isSignedIn() && isValidId(transactionId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(transactionId) &&
+        isValidTransaction(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(transactionId) &&
+        isValidTransaction(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isVerifiedUser() && isValidId(transactionId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 16. Audit Logs (STRICTLY IMMUTABLE)
+    match /audit_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().actorEmail == request.auth.token.email &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    // 17. Published Releases (PII-Free Public Showcase of Launched Music)
+    match /published_releases/{releaseId} {
+      allow get: if isValidId(releaseId);
+      allow list: if request.query.limit != null && request.query.limit <= 50;
+      allow create: if isVerifiedUser() &&
+        isValidId(releaseId) &&
+        isValidPublishedRelease(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().releaseId == releaseId &&
+        incoming().publishedAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (ownsRelease(releaseId) || ownsReleaseAfter(releaseId) || isAdmin());
+      allow update: if isVerifiedUser() &&
+        isValidId(releaseId) &&
+        isValidPublishedRelease(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().releaseId == existing().releaseId &&
+        incoming().publishedAt == existing().publishedAt &&
+        incoming().updatedAt == request.time &&
+        (existing().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'artistName', 'labelName', 'genre', 'language', 'releaseDate', 'coverTheme', 'primaryTrackId', 'primaryTrackTitle', 'primaryAudioFormat', 'primaryDurationSec', 'trackCount', 'dsps', 'pricePerListenUsd', 'status', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(releaseId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 18. Track Plays (Immutable Pay-Per-Listen $1.00 USD Telemetry; Admin Free Pass $0.00)
+    match /track_plays/{playId} {
+      allow get: if isSignedIn() && isValidId(playId) && (existing().ownerId == request.auth.uid || existing().listenerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || existing().listenerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(playId) &&
+        isValidTrackPlay(incoming()) &&
+        incoming().listenerUid == request.auth.uid &&
+        incoming().playedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            (!('costUsd' in incoming()) || incoming().costUsd == 0) &&
+            (!('billingStatus' in incoming()) || incoming().billingStatus == 'admin_free')
+          ) ||
+          (
+            !isAdmin() &&
+            ('costUsd' in incoming()) && incoming().costUsd >= 1 &&
+            ('billingStatus' in incoming()) && incoming().billingStatus == 'paid_usd' &&
+            ('transactionId' in incoming()) && hasAtomicListenFee(incoming().transactionId)
+          )
+        ) &&
+        (ownsRelease(incoming().releaseId) || exists(/databases/$(database)/documents/published_releases/$(incoming().releaseId)));
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(playId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 19. Affiliate Codes (PII-Free Referral Codes for EMK Partner Program)
+    match /affiliate_codes/{code} {
+      allow get: if isSignedIn() && isValidId(code);
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(code) &&
+        isValidAffiliateCode(incoming()) &&
+        incoming().code == code &&
+        incoming().ownerId == request.auth.uid &&
+        (isAdmin() || incoming().commissionRatePct == 15) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(code) &&
+        isValidAffiliateCode(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().code == existing().code &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'commissionRatePct', 'status', 'updatedAt'])) ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().commissionRatePct == existing().commissionRatePct &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(code) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 20. Affiliate Referrals (Tracked Conversions & Atomic Wallet Settlement)
+    match /affiliate_referrals/{referralId} {
+      allow get: if isSignedIn() && isValidId(referralId) && (existing().affiliateUid == request.auth.uid || existing().referredUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().affiliateUid == request.auth.uid || existing().referredUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(referralId) &&
+        isValidAffiliateReferral(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/affiliate_codes/$(incoming().affiliateCode)) &&
+        get(/databases/$(database)/documents/affiliate_codes/$(incoming().affiliateCode)).data.ownerId == incoming().affiliateUid &&
+        (
+          isAdmin() ||
+          (
+            incoming().referredUid == request.auth.uid &&
+            incoming().affiliateUid != request.auth.uid &&
+            incoming().status == 'pending' &&
+            incoming().commissionUsd <= 500
+          ) ||
+          (
+            incoming().affiliateUid == request.auth.uid &&
+            incoming().status == 'pending' &&
+            incoming().commissionUsd <= 500
+          )
+        );
+      allow update: if isVerifiedUser() &&
+        isValidId(referralId) &&
+        isValidAffiliateReferral(incoming()) &&
+        incoming().affiliateUid == existing().affiliateUid &&
+        incoming().affiliateCode == existing().affiliateCode &&
+        incoming().referredUid == existing().referredUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existing().status != 'settled' &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'grossAmountUsd', 'commissionRatePct', 'commissionUsd', 'ledgerEntryId', 'updatedAt'])) ||
+          (
+            existing().affiliateUid == request.auth.uid &&
+            existing().status == 'approved' &&
+            incoming().status == 'settled' &&
+            ('ledgerEntryId' in incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'ledgerEntryId', 'updatedAt']) &&
+            hasAtomicAffiliateLedgerCredit(incoming().ledgerEntryId, existing().commissionUsd)
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(referralId) && (existing().affiliateUid == request.auth.uid || isAdmin());
+    }
+  }
+}

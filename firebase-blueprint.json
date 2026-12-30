@@ -1,0 +1,397 @@
+{
+  "entities": {
+    "Profile": {
+      "title": "Profile",
+      "description": "EMK account profile with role and KYC identity verification state.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "stageName": { "type": "string", "maxLength": 120 },
+        "accountType": { "type": "string", "enum": ["artist", "label"] },
+        "role": { "type": "string", "enum": ["artist", "label", "admin"] },
+        "country": { "type": "string", "maxLength": 80 },
+        "bio": { "type": "string", "maxLength": 600 },
+        "verificationStatus": { "type": "string", "enum": ["unverified", "pending", "verified", "rejected"] },
+        "kycDocumentRef": { "type": "string", "maxLength": 120 },
+        "sandboxSeeded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "accountType", "role", "country", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator registry entry for EMK Business governance.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "Artist": {
+      "title": "Artist",
+      "description": "Artist profile managed under an EMK account or label.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "primaryGenre": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "country": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "labelId": { "type": "string", "maxLength": 128 },
+        "spotifyUri": { "type": "string", "maxLength": 160 },
+        "appleArtistId": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "primaryGenre", "country", "status", "createdAt", "updatedAt"]
+    },
+    "Label": {
+      "title": "Label",
+      "description": "Record label or music publisher entity.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "taxCountry": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "registrationCode": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "taxCountry", "status", "createdAt", "updatedAt"]
+    },
+    "ArtistMember": {
+      "title": "ArtistMember",
+      "description": "Team member and role assignment for an artist workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "artistId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "artistName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "memberEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["manager", "producer", "accountant", "viewer"] },
+        "status": { "type": "string", "enum": ["invited", "active", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "artistId", "artistName", "memberName", "memberEmail", "role", "status", "createdAt", "updatedAt"]
+    },
+    "Release": {
+      "title": "Release",
+      "description": "Single, EP, or Album catalog release prepared for distribution.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "artistId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "artistName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "labelName": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "releaseType": { "type": "string", "enum": ["single", "ep", "album"] },
+        "upc": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "genre": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "language": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "releaseDate": { "type": "string", "maxLength": 20 },
+        "coverTheme": { "type": "string", "maxLength": 40 },
+        "coverFileName": { "type": "string", "maxLength": 160 },
+        "metadataValidated": { "type": "boolean" },
+        "distributionMode": { "type": "string", "enum": ["sandbox", "commercial_hold"] },
+        "status": { "type": "string", "enum": ["draft", "validating", "ready", "delivered_sandbox", "takedown_requested", "taken_down"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "artistId", "artistName", "title", "releaseType", "upc", "genre", "language", "releaseDate", "coverTheme", "metadataValidated", "distributionMode", "status", "createdAt", "updatedAt"]
+    },
+    "Track": {
+      "title": "Track",
+      "description": "Audio track and technical master specification inside a release.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "releaseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "trackNumber": { "type": "number" },
+        "isrc": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "durationSec": { "type": "number" },
+        "explicit": { "type": "boolean" },
+        "audioFileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "audioFormat": { "type": "string", "enum": ["WAV", "FLAC", "MP3"] },
+        "sampleRateHz": { "type": "number" },
+        "bitDepth": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "releaseId", "title", "trackNumber", "isrc", "durationSec", "explicit", "audioFileName", "audioFormat", "sampleRateHz", "bitDepth", "createdAt"]
+    },
+    "Contributor": {
+      "title": "Contributor",
+      "description": "Composer, producer, lyricist, or performer credited on a release.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "releaseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["composer", "producer", "performer", "lyricist", "mixing", "mastering"] },
+        "ipiNumber": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "releaseId", "fullName", "role", "createdAt"]
+    },
+    "RoyaltySplit": {
+      "title": "RoyaltySplit",
+      "description": "Agreed royalty split contract percentage for a release.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "releaseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "releaseTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "collaboratorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "collaboratorEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "percentage": { "type": "number" },
+        "status": { "type": "string", "enum": ["proposed", "accepted", "locked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "releaseId", "releaseTitle", "collaboratorName", "collaboratorEmail", "role", "percentage", "status", "createdAt", "updatedAt"]
+    },
+    "DistributionDelivery": {
+      "title": "DistributionDelivery",
+      "description": "DSP delivery record tracked by the Distribution Engine.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "releaseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "releaseTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "dsp": { "type": "string", "enum": ["Spotify", "Apple Music", "YouTube Music", "TikTok", "Deezer", "Amazon Music", "Boomplay", "Audiomack"] },
+        "territoryScope": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "aggregatorMode": { "type": "string", "enum": ["sandbox_labelgrid", "pending_agreement"] },
+        "status": { "type": "string", "enum": ["queued", "validating", "delivered_sandbox", "update_sent", "takedown_sent"] },
+        "externalRef": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "releaseId", "releaseTitle", "dsp", "territoryScope", "aggregatorMode", "status", "externalRef", "createdAt", "updatedAt"]
+    },
+    "StoreReport": {
+      "title": "StoreReport",
+      "description": "Ingested DSP sales and streaming report for financial reconciliation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dsp": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "periodMonth": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$", "maxLength": 7 },
+        "territory": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "releaseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "releaseTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "streamsCount": { "type": "number" },
+        "grossAmountUsd": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "reconciled": { "type": "boolean" },
+        "sourceMode": { "type": "string", "enum": ["sandbox_statement", "manual_import"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "dsp", "periodMonth", "territory", "releaseId", "releaseTitle", "streamsCount", "grossAmountUsd", "currency", "reconciled", "sourceMode", "createdAt"]
+    },
+    "RoyaltyLedgerEntry": {
+      "title": "RoyaltyLedgerEntry",
+      "description": "Immutable double-entry financial ledger record; cannot be updated or deleted.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entryType": { "type": "string", "enum": ["royalty_credit", "platform_commission", "split_allocation", "adjustment", "payout_debit", "payout_reversal"] },
+        "direction": { "type": "string", "enum": ["credit", "debit"] },
+        "amountUsd": { "type": "number" },
+        "referenceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "dsp": { "type": "string", "maxLength": 60 },
+        "periodMonth": { "type": "string", "maxLength": 10 },
+        "reconciled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "entryType", "direction", "amountUsd", "referenceId", "description", "reconciled", "createdAt"]
+    },
+    "PayoutRequest": {
+      "title": "PayoutRequest",
+      "description": "Artist or label withdrawal request backed by an immutable ledger debit.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "artistName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amountUsd": { "type": "number" },
+        "method": { "type": "string", "enum": ["bank_transfer_iban", "multicaixa_express", "wise_international", "payoneer"] },
+        "destinationLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "destinationAccount": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["requested", "under_review", "approved", "paid", "rejected"] },
+        "ledgerEntryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminNote": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "artistName", "amountUsd", "method", "destinationLabel", "destinationAccount", "status", "ledgerEntryId", "createdAt", "updatedAt"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Artist or label plan subscription or pay-per-release enrollment.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planCode": { "type": "string", "enum": ["starter_free", "artist_pro", "label_global", "pay_per_release"] },
+        "billingCycle": { "type": "string", "enum": ["monthly", "annual", "per_release"] },
+        "priceUsd": { "type": "number" },
+        "status": { "type": "string", "enum": ["active_sandbox", "pending_approval", "cancelled"] },
+        "releasesQuota": { "type": "number" },
+        "royaltySharePct": { "type": "number" },
+        "gatewayNote": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "planCode", "billingCycle", "priceUsd", "status", "releasesQuota", "royaltySharePct", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Billing transaction or release fee record (sandbox or pending commercial gateway).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transactionType": { "type": "string", "enum": ["subscription_charge", "release_fee", "refund", "stream_listen_fee", "stream_wallet_topup"] },
+        "planOrReleaseRef": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "amountUsd": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "paymentChannel": { "type": "string", "enum": ["sandbox_test", "angola_local_pending", "international_pending"] },
+        "status": { "type": "string", "enum": ["simulated_paid", "pending_gateway", "refunded"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "transactionType", "planOrReleaseRef", "amountUsd", "currency", "paymentChannel", "status", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable operational and administrative audit log entry.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "action", "entityType", "entityId", "summary", "severity", "createdAt"]
+    },
+    "PublishedRelease": {
+      "title": "PublishedRelease",
+      "description": "Public, PII-free catalog showcase entry for released music playable on EMK MUSIC PRO.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "releaseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "artistName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "labelName": { "type": "string", "maxLength": 120 },
+        "releaseType": { "type": "string", "enum": ["single", "ep", "album"] },
+        "genre": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "language": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "releaseDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "upc": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "coverTheme": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "primaryTrackId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "primaryTrackTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "primaryAudioFormat": { "type": "string", "enum": ["WAV", "FLAC", "MP3"] },
+        "primaryDurationSec": { "type": "number" },
+        "trackCount": { "type": "number" },
+        "dsps": { "type": "array" },
+        "pricePerListenUsd": { "type": "number" },
+        "status": { "type": "string", "enum": ["ready", "delivered_sandbox"] },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "releaseId", "title", "artistName", "releaseType", "genre", "language", "releaseDate", "upc", "coverTheme", "primaryTrackId", "primaryTrackTitle", "primaryAudioFormat", "primaryDurationSec", "trackCount", "dsps", "status", "publishedAt", "updatedAt"]
+    },
+    "TrackPlay": {
+      "title": "TrackPlay",
+      "description": "Immutable playback event recording listener country and $1.00 USD pay-per-listen fee (free for admin).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listenerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "releaseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "releaseTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "trackId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trackTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "countryCode": { "type": "string", "minLength": 2, "maxLength": 2, "pattern": "^[A-Z]{2}$" },
+        "countryName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "source": { "type": "string", "enum": ["released_player", "studio_player", "public_portal"] },
+        "costUsd": { "type": "number" },
+        "billingStatus": { "type": "string", "enum": ["paid_usd", "admin_free"] },
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "playedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "listenerUid", "releaseId", "releaseTitle", "trackId", "trackTitle", "countryCode", "countryName", "source", "playedAt"]
+    },
+    "AffiliateCode": {
+      "title": "AffiliateCode",
+      "description": "PII-free affiliate referral code linked to an EMK partner account.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "commissionRatePct": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "paused"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "ownerId", "displayName", "commissionRatePct", "status", "createdAt", "updatedAt"]
+    },
+    "AffiliateReferral": {
+      "title": "AffiliateReferral",
+      "description": "Tracked referral conversion and commission earned by an EMK affiliate partner.",
+      "type": "object",
+      "properties": {
+        "affiliateUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "affiliateCode": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "referredUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referredName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "referralType": { "type": "string", "enum": ["artist_signup", "plan_subscription", "stream_pack"] },
+        "grossAmountUsd": { "type": "number" },
+        "commissionRatePct": { "type": "number" },
+        "commissionUsd": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "settled", "rejected"] },
+        "ledgerEntryId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["affiliateUid", "affiliateCode", "referredUid", "referredName", "referralType", "grossAmountUsd", "commissionRatePct", "commissionUsd", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/profiles/{userId}": { "schema": { "$ref": "#/entities/Profile" }, "description": "Private user account profiles and KYC verification status." },
+    "/admins/{userId}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Trusted EMK Business admin registry." },
+    "/artists/{artistId}": { "schema": { "$ref": "#/entities/Artist" }, "description": "Registered artists owned by EMK accounts." },
+    "/labels/{labelId}": { "schema": { "$ref": "#/entities/Label" }, "description": "Record labels and publishing entities." },
+    "/artist_members/{memberId}": { "schema": { "$ref": "#/entities/ArtistMember" }, "description": "Artist team collaborators and permissions." },
+    "/releases/{releaseId}": { "schema": { "$ref": "#/entities/Release" }, "description": "Singles, EPs, and Albums in the music catalog." },
+    "/tracks/{trackId}": { "schema": { "$ref": "#/entities/Track" }, "description": "Audio tracks and master specs belonging to a release." },
+    "/contributors/{contributorId}": { "schema": { "$ref": "#/entities/Contributor" }, "description": "Composers, producers, and performers credited on releases." },
+    "/royalty_splits/{splitId}": { "schema": { "$ref": "#/entities/RoyaltySplit" }, "description": "Contractual royalty percentage splits per release." },
+    "/distribution_deliveries/{deliveryId}": { "schema": { "$ref": "#/entities/DistributionDelivery" }, "description": "DSP delivery queue and status per release." },
+    "/store_reports/{reportId}": { "schema": { "$ref": "#/entities/StoreReport" }, "description": "DSP sales and streaming statements for reconciliation." },
+    "/royalty_ledger/{entryId}": { "schema": { "$ref": "#/entities/RoyaltyLedgerEntry" }, "description": "Immutable double-entry accounting ledger for royalties and payouts." },
+    "/payout_requests/{payoutId}": { "schema": { "$ref": "#/entities/PayoutRequest" }, "description": "Withdrawal requests from EMK Wallet." },
+    "/subscriptions/{subscriptionId}": { "schema": { "$ref": "#/entities/Subscription" }, "description": "Active subscription plans and pay-per-release records." },
+    "/transactions/{transactionId}": { "schema": { "$ref": "#/entities/Transaction" }, "description": "Financial payment and refund records." },
+    "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable audit trail of critical and administrative actions." },
+    "/published_releases/{releaseId}": { "schema": { "$ref": "#/entities/PublishedRelease" }, "description": "Public showcase catalog of launched music releases." },
+    "/track_plays/{playId}": { "schema": { "$ref": "#/entities/TrackPlay" }, "description": "Immutable listener play events with country attribution." },
+    "/affiliate_codes/{code}": { "schema": { "$ref": "#/entities/AffiliateCode" }, "description": "PII-free affiliate referral codes." },
+    "/affiliate_referrals/{referralId}": { "schema": { "$ref": "#/entities/AffiliateReferral" }, "description": "Tracked affiliate referrals and commission payouts." }
+  }
+}
