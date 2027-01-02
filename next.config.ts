@@ -23,24 +23,17 @@ export default function createNextConfig(phase: string): NextConfig {
         },
       ],
     },
-    output: 'standalone',
     serverExternalPackages: ['nodemailer'],
     outputFileTracingExcludes: {
       '*': [
         '.next-dev/**',
         '.git/**',
-        'node_modules/@swc/**',
-        'node_modules/eslint/**',
-        'node_modules/eslint-config-next/**',
-        'node_modules/@typescript-eslint/**',
-        'node_modules/typescript/**',
-        'node_modules/@firebase/eslint-plugin-security-rules/**',
+        'public/**',
+        'node_modules/**',
       ],
     },
-    transpilePackages: ['motion'],
     experimental: {
       optimizePackageImports: ['lucide-react', 'recharts', 'motion'],
-      webpackMemoryOptimizations: true,
     },
     onDemandEntries: {
       maxInactiveAge: 1000 * 60 * 60,

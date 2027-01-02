@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack -H 0.0.0.0 -p 3000",
-    "build": "NODE_ENV=production next build && node -e \"const fs=require('fs');if(fs.existsSync('.next/standalone')){if(fs.existsSync('.next/static'))fs.cpSync('.next/static','.next/standalone/.next/static',{recursive:true});if(fs.existsSync('public'))fs.cpSync('public','.next/standalone/public',{recursive:true});}\"",
+    "build": "NODE_ENV=production next build",
     "start": "node server.js",
     "lint": "eslint .",
     "clean": "next clean"
