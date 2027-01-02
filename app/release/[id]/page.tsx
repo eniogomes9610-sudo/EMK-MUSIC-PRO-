@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
@@ -54,6 +54,8 @@ import {
   type ListenCheckoutTarget,
 } from '@/components/ListenCheckoutModal';
 import { useAuth } from '@/components/FirebaseProvider';
+import { buildReleaseShareLinks } from '@/lib/social-share';
+import { KaraokeLyricsPlayer } from '@/components/KaraokeLyricsPlayer';
 
 function buildDspSearchUrl(dsp: string, artist: string, title: string): string {
   const q = encodeURIComponent(`${artist} ${title}`.trim());
@@ -123,6 +125,11 @@ export default function PublicReleaseSmartLinkPage() {
 
   // Playback state
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [audioElement, setAudioElement] = useState<HTMLAudioElement | null>(null);
+  const setAudioNode = useCallback((node: HTMLAudioElement | null) => {
+    audioRef.current = node;
+    setAudioElement(node);
+  }, []);
   const trackedUrlsRef = useRef<string[]>([]);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playMode, setPlayMode] = useState<'preview' | 'full' | null>(null);
@@ -238,7 +245,7 @@ export default function PublicReleaseSmartLinkPage() {
     }).objectUrl;
   };
 
-  const startPlayback = (mode: 'preview' | 'full') => {
+  const startPlayback = (mode: 'preview' | 'full', startAtSec = 0) => {
     if (!release) return;
     const audio = audioRef.current;
     if (!audio) return;
@@ -247,15 +254,66 @@ export default function PublicReleaseSmartLinkPage() {
     if (audio.src !== src) {
       audio.src = src;
     }
-    audio.currentTime = 0;
+    const maxAllowed =
+      mode === 'preview' ? Math.max(0, FREE_PREVIEW_SECONDS - 0.5) : duration || release.primaryDurationSec || 180;
+    const safeStart = Math.max(0, Math.min(startAtSec, maxAllowed));
+    audio.currentTime = safeStart;
     setPlayMode(mode);
     setUnlockedFull(mode === 'full');
-    setCurrentTime(0);
-    setDuration(release.primaryDurationSec || 45);
+    setCurrentTime(safeStart);
+    setDuration((prev) => prev || release.primaryDurationSec || 45);
     audio
       .play()
       .then(() => setIsPlaying(true))
       .catch(() => setIsPlaying(false));
+  };
+
+  const handleSeekToTime = (targetSec: number) => {
+    if (!release) return;
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    const canPlayFull = isAdmin || unlockedFull;
+    const effectiveMode: 'preview' | 'full' =
+      playMode === 'full' || canPlayFull ? 'full' : 'preview';
+    const maxAllowed =
+      effectiveMode === 'preview'
+        ? Math.max(0, FREE_PREVIEW_SECONDS - 0.3)
+        : duration || release.primaryDurationSec || 180;
+    const clamped = Math.max(0, Math.min(targetSec, maxAllowed));
+
+    const src = resolveStreamUrl(release);
+    if (audio.src !== src) {
+      audio.src = src;
+    }
+    audio.currentTime = clamped;
+    setCurrentTime(clamped);
+    setPlayMode(effectiveMode);
+    if (effectiveMode === 'full') {
+      setUnlockedFull(true);
+    }
+    audio
+      .play()
+      .then(() => setIsPlaying(true))
+      .catch(() => setIsPlaying(false));
+  };
+
+  const handleKaraokeTogglePlay = () => {
+    const audio = audioRef.current;
+    if (!audio || !release) return;
+    if (isPlaying) {
+      audio.pause();
+      setIsPlaying(false);
+      return;
+    }
+    if (playMode) {
+      audio
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => setIsPlaying(false));
+      return;
+    }
+    startPlayback(isAdmin || unlockedFull ? 'full' : 'preview', currentTime);
   };
 
   const handleTogglePreview = () => {
@@ -457,20 +515,22 @@ export default function PublicReleaseSmartLinkPage() {
         )
       : 0;
 
-  const whatsappShareHref = release
-    ? `https://wa.me/?text=${encodeURIComponent(
-        `Ouve "${release.title}" de ${release.artistName} na EMK MUSIC PRO: ${shareUrl}`
-      )}`
-    : '#';
-
-  const facebookShareHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
-    shareUrl
-  )}`;
+  const shareLinks = useMemo(() => {
+    if (!release) return null;
+    return buildReleaseShareLinks({
+      title: release.title,
+      artistName: release.artistName,
+      genre: release.genre,
+      releaseType: release.releaseType,
+      labelName: release.labelName,
+      shareUrl,
+    });
+  }, [release, shareUrl]);
 
   return (
     <div className="min-h-screen bg-[#040711] text-slate-100 selection:bg-cyan-500/30">
       <audio
-        ref={audioRef}
+        ref={setAudioNode}
         onTimeUpdate={(e) => {
           const el = e.currentTarget;
           setCurrentTime(el.currentTime);
@@ -735,14 +795,30 @@ export default function PublicReleaseSmartLinkPage() {
                       </span>
                     </div>
 
-                    {/* Progress Bar */}
+                    {/* Interactive Seekable Progress Bar */}
                     <div className="space-y-1.5">
-                      <div className="h-2 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
-                        <div
-                          className="h-full bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-400 transition-all duration-150"
+                      <button
+                        type="button"
+                        aria-label="Avançar ou recuar reprodução da faixa"
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const ratio = Math.max(
+                            0,
+                            Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))
+                          );
+                          const cap =
+                            playMode === 'preview' || (!isAdmin && !unlockedFull)
+                              ? Math.min(FREE_PREVIEW_SECONDS, duration || release.primaryDurationSec || 45)
+                              : duration || release.primaryDurationSec || 45;
+                          handleSeekToTime(ratio * cap);
+                        }}
+                        className="w-full h-2.5 rounded-full bg-slate-900 overflow-hidden border border-slate-800 block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                      >
+                        <span
+                          className="block h-full bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-400 transition-all duration-150"
                           style={{ width: `${progressPct}%` }}
                         />
-                      </div>
+                      </button>
                       <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 tabular-nums">
                         <span>
                           {formatDuration(Math.floor(currentTime))}
@@ -828,58 +904,130 @@ export default function PublicReleaseSmartLinkPage() {
                     </div>
                   )}
 
-                  {/* Quick Share Actions */}
-                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyShareLink()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-cyan-500/30 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20 transition-colors cursor-pointer"
-                    >
-                      {copiedLink ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-400" />
-                          Link Copiado!
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          Copiar Smart Link
-                        </>
-                      )}
-                    </button>
+                  {/* Expanded Social Share Actions */}
+                  <div className="space-y-2 pt-1">
+                    <p className="text-[11px] font-medium text-slate-400">
+                      Partilhar lançamento com mensagem formatada
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyShareLink()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-cyan-500/30 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {copiedLink ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            Link Copiado!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            Copiar Link
+                          </>
+                        )}
+                      </button>
 
-                    <a
-                      href={whatsappShareHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900/80 text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300 transition-colors"
-                    >
-                      <Share2 className="w-3.5 h-3.5" />
-                      WhatsApp
-                    </a>
+                      <a
+                        href={shareLinks?.whatsapp || '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900/80 text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <Share2 className="w-3.5 h-3.5 text-emerald-400" />
+                        WhatsApp
+                      </a>
 
-                    <a
-                      href={facebookShareHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900/80 text-slate-200 hover:border-sky-500/50 hover:text-sky-300 transition-colors"
-                    >
-                      <Share2 className="w-3.5 h-3.5" />
-                      Facebook
-                    </a>
+                      <a
+                        href={shareLinks?.telegram || '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900/80 text-slate-200 hover:border-sky-400/60 hover:text-sky-300 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="w-3.5 h-3.5 text-sky-400 fill-current shrink-0"
+                          aria-hidden="true"
+                        >
+                          <path d="M21.9 3.6a1.1 1.1 0 0 0-1.15-.17L2.6 10.64a1.05 1.05 0 0 0 .06 1.97l4.47 1.48 1.72 5.45a1 1 0 0 0 1.66.41l2.58-2.54 4.55 3.35a1.1 1.1 0 0 0 1.73-.66l2.8-15.4a1.1 1.1 0 0 0-.27-1.1ZM9.5 14.3l-.55 3.22-1.17-3.7 9.6-6.25-7.88 6.73Z" />
+                        </svg>
+                        Telegram
+                      </a>
 
-                    <button
-                      type="button"
-                      onClick={() => setShowQrPanel((prev) => !prev)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900/80 text-slate-200 hover:border-amber-400/50 hover:text-amber-300 transition-colors cursor-pointer"
-                    >
-                      <QrCode className="w-3.5 h-3.5" />
-                      {showQrPanel ? 'Ocultar QR Code' : 'QR Code Cartaz'}
-                    </button>
+                      <a
+                        href={shareLinks?.x || '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900/80 text-slate-200 hover:border-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="w-3.5 h-3.5 fill-current shrink-0"
+                          aria-hidden="true"
+                        >
+                          <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                        </svg>
+                        X (Twitter)
+                      </a>
+
+                      <a
+                        href={shareLinks?.linkedin || '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900/80 text-slate-200 hover:border-blue-400/60 hover:text-blue-300 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="w-3.5 h-3.5 text-blue-400 fill-current shrink-0"
+                          aria-hidden="true"
+                        >
+                          <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77Z" />
+                        </svg>
+                        LinkedIn
+                      </a>
+
+                      <a
+                        href={shareLinks?.facebook || '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900/80 text-slate-200 hover:border-sky-500/50 hover:text-sky-300 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <Share2 className="w-3.5 h-3.5 text-sky-300" />
+                        Facebook
+                      </a>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowQrPanel((prev) => !prev)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900/80 text-slate-200 hover:border-amber-400/50 hover:text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <QrCode className="w-3.5 h-3.5" />
+                        {showQrPanel ? 'Ocultar QR Code' : 'QR Code Cartaz'}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
             </section>
+
+            {/* Synchronized Karaoke Lyrics Component */}
+            <KaraokeLyricsPlayer
+              releaseId={release.releaseId || release.id}
+              title={release.primaryTrackTitle || release.title}
+              artistName={release.artistName}
+              genre={release.genre}
+              language={release.language || 'Português'}
+              currentTime={currentTime}
+              duration={duration || release.primaryDurationSec || 45}
+              isPlaying={isPlaying}
+              playMode={playMode}
+              unlockedFull={unlockedFull}
+              isAdmin={isAdmin}
+              audioElement={audioElement}
+              onSeek={handleSeekToTime}
+              onTogglePlay={handleKaraokeTogglePlay}
+              onRequestUnlockFull={() => void handleRequestFullListen()}
+            />
 
             {/* Optional QR Code Poster Panel */}
             {showQrPanel && (

@@ -18,6 +18,7 @@ import type { DeliveryDoc, ReleaseDoc, TrackDoc } from '@/lib/emk-types';
 import { COVER_THEMES, GLOBAL_DSPS } from '@/lib/emk-types';
 import type { InspectedAudio, InspectedCover } from '@/lib/media-inspector';
 import { formatDuration } from '@/lib/media-inspector';
+import { buildReleaseShareLinks } from '@/lib/social-share';
 import { StudioAudioPlayer } from './StudioAudioPlayer';
 
 interface SmartLinkPreviewModalProps {
@@ -65,11 +66,18 @@ export function SmartLinkPreviewModal({
     return `${origin}/?release=${encodeURIComponent(slug)}&utm_source=smartlink`;
   }, [slug]);
 
-  const fbShareHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
-    shareUrl
-  )}&quote=${encodeURIComponent(
-    `Ouve "${release.title}" de ${release.artistName} via EMK MUSIC PRO!`
-  )}`;
+  const shareLinks = useMemo(
+    () =>
+      buildReleaseShareLinks({
+        title: release.title,
+        artistName: release.artistName,
+        genre: release.genre,
+        releaseType: release.releaseType,
+        labelName: release.labelName,
+        shareUrl,
+      }),
+    [release.title, release.artistName, release.genre, release.releaseType, release.labelName, shareUrl]
+  );
 
   const isFutureRelease = useMemo(() => {
     if (!release.releaseDate) return false;
@@ -162,7 +170,52 @@ export function SmartLinkPreviewModal({
               )}
             </button>
             <a
-              href={fbShareHref}
+              href={shareLinks.telegram}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-zinc-900 border border-zinc-700 text-zinc-100 rounded-lg hover:border-sky-400/70 hover:text-sky-300 transition-colors whitespace-nowrap shrink-0"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="w-3.5 h-3.5 text-sky-400 fill-current shrink-0"
+                aria-hidden="true"
+              >
+                <path d="M21.9 3.6a1.1 1.1 0 0 0-1.15-.17L2.6 10.64a1.05 1.05 0 0 0 .06 1.97l4.47 1.48 1.72 5.45a1 1 0 0 0 1.66.41l2.58-2.54 4.55 3.35a1.1 1.1 0 0 0 1.73-.66l2.8-15.4a1.1 1.1 0 0 0-.27-1.1ZM9.5 14.3l-.55 3.22-1.17-3.7 9.6-6.25-7.88 6.73Z" />
+              </svg>
+              Telegram
+            </a>
+            <a
+              href={shareLinks.x}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-zinc-900 border border-zinc-700 text-zinc-100 rounded-lg hover:border-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="w-3.5 h-3.5 fill-current shrink-0"
+                aria-hidden="true"
+              >
+                <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+              </svg>
+              X (Twitter)
+            </a>
+            <a
+              href={shareLinks.linkedin}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-zinc-900 border border-zinc-700 text-zinc-100 rounded-lg hover:border-blue-400/70 hover:text-blue-300 transition-colors whitespace-nowrap shrink-0"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="w-3.5 h-3.5 text-blue-400 fill-current shrink-0"
+                aria-hidden="true"
+              >
+                <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77Z" />
+              </svg>
+              LinkedIn
+            </a>
+            <a
+              href={shareLinks.facebook}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-zinc-900 border border-zinc-700 text-zinc-100 rounded-lg hover:border-blue-500/70 hover:text-blue-300 transition-colors whitespace-nowrap shrink-0"
@@ -174,9 +227,7 @@ export function SmartLinkPreviewModal({
               type="button"
               onClick={async () => {
                 try {
-                  await navigator.clipboard.writeText(
-                    `Ouve "${release.title}" de ${release.artistName} na EMK MUSIC PRO!\n\n🔗 ${shareUrl}`
-                  );
+                  await navigator.clipboard.writeText(shareLinks.copyCaption);
                   setCopiedIg(true);
                   setTimeout(() => setCopiedIg(false), 1800);
                 } catch {

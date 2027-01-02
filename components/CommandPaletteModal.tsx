@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   Sparkles,
   Mail,
+  Bot,
 } from 'lucide-react';
 import type { WorkspaceSnapshot } from '@/lib/emk-store';
 
@@ -110,6 +111,15 @@ export function CommandPaletteModal({
         onSelect: () => onNavigate('overview'),
       },
       {
+        id: 'mod-agents',
+        group: 'Módulos',
+        title: '6 Agentes de IA · EMK Mission Control',
+        subtitle: 'Orion, Aegis, Narrativa, Kinetic, Pulse e Nexus — automação completa',
+        keywords: 'agentes ia automacao orion aegis narrativa kinetic pulse nexus campanha video royalties espiao',
+        icon: 'module',
+        onSelect: () => onNavigate('agents'),
+      },
+      {
         id: 'mod-crud',
         group: 'Módulos',
         title: 'Gestor CRUD Completo',
@@ -193,15 +203,26 @@ export function CommandPaletteModal({
     ];
 
     if (isAdmin) {
-      list.push({
-        id: 'mod-admin',
-        group: 'Módulos',
-        title: 'Administração Global EMK',
-        subtitle: 'Teste rápido $0, KYC, aprovações IBAN e levantamentos',
-        keywords: 'admin administracao teste rapido aprovar kyc',
-        icon: 'module',
-        onSelect: () => onNavigate('admin'),
-      });
+      list.push(
+        {
+          id: 'mod-admin',
+          group: 'Módulos',
+          title: 'Administração Global EMK',
+          subtitle: 'Teste rápido $0, KYC, aprovações IBAN e levantamentos',
+          keywords: 'admin administracao teste rapido aprovar kyc',
+          icon: 'module',
+          onSelect: () => onNavigate('admin'),
+        },
+        {
+          id: 'mod-admin-redotpay',
+          group: 'Administração',
+          title: 'Agente IA VAULT · Encaminhamento RedotPay (24h)',
+          subtitle: 'Auditoria de ganhos e fila T+24h para Conta RedotPay 1650782095',
+          keywords: 'redotpay 1650782095 vault tesoureiro ganhos 24h repasse cartao admin',
+          icon: 'module',
+          onSelect: () => onNavigate('admin'),
+        }
+      );
     }
 
     for (const rel of data.releases.slice(0, 20)) {
@@ -309,6 +330,7 @@ export function CommandPaletteModal({
 
   const renderIcon = (item: CommandItem) => {
     if (item.id === 'mod-overview') return <LayoutDashboard className="w-4 h-4 text-cyan-400" />;
+    if (item.id === 'mod-agents') return <Bot className="w-4 h-4 text-cyan-400" />;
     if (item.id === 'mod-crud') return <Database className="w-4 h-4 text-cyan-400" />;
     if (item.id === 'mod-distribution') return <Globe className="w-4 h-4 text-cyan-400" />;
     if (item.id === 'mod-released') return <Headphones className="w-4 h-4 text-amber-400" />;

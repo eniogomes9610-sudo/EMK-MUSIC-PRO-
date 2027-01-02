@@ -44,6 +44,7 @@ import {
   dispatchKeilaPaymentNotification,
 } from '@/lib/payment-notifications';
 import { AdminEarningsDashboard } from './AdminEarningsDashboard';
+import { TreasuryRedotPayAgent } from './TreasuryRedotPayAgent';
 
 interface AdminModuleProps {
   user: User;
@@ -55,7 +56,7 @@ export function AdminModule({ user, onRefreshParent }: AdminModuleProps) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [adminView, setAdminView] = useState<'earnings' | 'operations'>('earnings');
+  const [adminView, setAdminView] = useState<'earnings' | 'treasury' | 'operations'>('earnings');
   const [testTrackCount, setTestTrackCount] = useState<1 | 3 | 5>(1);
   const [testingFlow, setTestingFlow] = useState(false);
   const [lastQuickTest, setLastQuickTest] = useState<AdminQuickTestResult | null>(null);
@@ -317,6 +318,18 @@ export function AdminModule({ user, onRefreshParent }: AdminModuleProps) {
           </button>
           <button
             type="button"
+            onClick={() => setAdminView('treasury')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              adminView === 'treasury'
+                ? 'bg-cyan-400 text-zinc-950 font-semibold'
+                : 'text-zinc-400 hover:text-zinc-100'
+            }`}
+          >
+            <Bot className="w-3.5 h-3.5" />
+            Agente IA RedotPay (24h)
+          </button>
+          <button
+            type="button"
             onClick={() => setAdminView('operations')}
             className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               adminView === 'operations'
@@ -347,6 +360,14 @@ export function AdminModule({ user, onRefreshParent }: AdminModuleProps) {
 
       {adminView === 'earnings' ? (
         <AdminEarningsDashboard adminData={adminData} />
+      ) : adminView === 'treasury' ? (
+        <TreasuryRedotPayAgent
+          user={user}
+          adminData={adminData}
+          onRefreshAdmin={async () => {
+            await Promise.all([loadAdmin(), onRefreshParent()]);
+          }}
+        />
       ) : (
         <>
           {/* Global Metrics */}

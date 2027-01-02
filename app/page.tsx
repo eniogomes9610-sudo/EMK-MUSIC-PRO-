@@ -16,7 +16,9 @@ const PlatformWorkspace = dynamic(
       <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
         <div className="text-center space-y-2">
           <p className="text-sm font-semibold text-zinc-100">EMK MUSIC PRO</p>
-          <p className="text-xs text-zinc-500">A carregar estúdio executivo...</p>
+          <p className="text-xs text-zinc-500">
+            A carregar o teu estúdio musical...
+          </p>
         </div>
       </div>
     ),

@@ -52,6 +52,26 @@ export const EMK_NOTIFICATION_RECIPIENTS: ReadonlyArray<string> = [
   EMK_ADMIN_EMAIL,
 ];
 
+export interface EmkRedotPayTreasuryConfig {
+  providerName: string;
+  accountUid: string;
+  cardLast4: string;
+  cardMasked: string;
+  settlementDelayHours: number;
+  currency: 'USD';
+  holderLabel: string;
+}
+
+export const EMK_REDOTPAY_TREASURY: EmkRedotPayTreasuryConfig = {
+  providerName: 'RedotPay',
+  accountUid: '1650782095',
+  cardLast4: '4543',
+  cardMasked: '4937 •••• •••• 4543',
+  settlementDelayHours: 24,
+  currency: 'USD',
+  holderLabel: 'Tesouraria Oficial EMK MUSIC PRO',
+};
+
 export function getIbanById(id: EmkIbanId): EmkIbanAccount {
   return EMK_FIXED_IBANS.find((item) => item.id === id) || EMK_FIXED_IBANS[0];
 }

@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
-import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   LayoutDashboard,
@@ -24,6 +23,7 @@ import {
   Search,
   Share2,
   Mail,
+  Bot,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from './FirebaseProvider';
@@ -40,68 +40,69 @@ import {
 import { KeilaFloatingChat } from './KeilaFloatingChat';
 import { CommandPaletteModal } from './CommandPaletteModal';
 import { WorkspaceAlertsCenter } from './modules/WorkspaceAlertsCenter';
+import dynamic from 'next/dynamic';
+import { OverviewModule } from './modules/OverviewModule';
 
-const ModuleSkeleton = () => (
-  <div className="space-y-4 animate-pulse">
-    <div className="h-8 w-56 rounded-lg bg-zinc-900 border border-zinc-800" />
-    <div className="h-64 rounded-2xl bg-zinc-900/90 border border-zinc-800" />
+const ModuleLoadingFallback = () => (
+  <div className="emk-glass rounded-2xl border border-slate-800/80 p-8 text-center">
+    <p className="text-xs text-slate-400">A carregar módulo EMK MUSIC PRO...</p>
   </div>
 );
 
-const OverviewModule = dynamic(
-  () => import('./modules/OverviewModule').then((m) => m.OverviewModule),
-  { ssr: false, loading: ModuleSkeleton }
-);
 const CrudCenterModule = dynamic(
   () => import('./modules/CrudCenterModule').then((m) => m.CrudCenterModule),
-  { ssr: false, loading: ModuleSkeleton }
+  { ssr: false, loading: ModuleLoadingFallback }
 );
 const AccountsModule = dynamic(
   () => import('./modules/AccountsModule').then((m) => m.AccountsModule),
-  { ssr: false, loading: ModuleSkeleton }
+  { ssr: false, loading: ModuleLoadingFallback }
 );
 const StudioModule = dynamic(
   () => import('./modules/StudioModule').then((m) => m.StudioModule),
-  { ssr: false, loading: ModuleSkeleton }
+  { ssr: false, loading: ModuleLoadingFallback }
 );
 const DistributionModule = dynamic(
   () =>
     import('./modules/DistributionModule').then((m) => m.DistributionModule),
-  { ssr: false, loading: ModuleSkeleton }
+  { ssr: false, loading: ModuleLoadingFallback }
 );
 const ReleasedMusicModule = dynamic(
   () =>
     import('./modules/ReleasedMusicModule').then((m) => m.ReleasedMusicModule),
-  { ssr: false, loading: ModuleSkeleton }
+  { ssr: false, loading: ModuleLoadingFallback }
 );
 const RoyaltiesModule = dynamic(
   () => import('./modules/RoyaltiesModule').then((m) => m.RoyaltiesModule),
-  { ssr: false, loading: ModuleSkeleton }
+  { ssr: false, loading: ModuleLoadingFallback }
 );
 const WalletModule = dynamic(
   () => import('./modules/WalletModule').then((m) => m.WalletModule),
-  { ssr: false, loading: ModuleSkeleton }
+  { ssr: false, loading: ModuleLoadingFallback }
 );
 const SubscriptionsModule = dynamic(
   () =>
     import('./modules/SubscriptionsModule').then((m) => m.SubscriptionsModule),
-  { ssr: false, loading: ModuleSkeleton }
+  { ssr: false, loading: ModuleLoadingFallback }
 );
 const AdminModule = dynamic(
   () => import('./modules/AdminModule').then((m) => m.AdminModule),
-  { ssr: false, loading: ModuleSkeleton }
+  { ssr: false, loading: ModuleLoadingFallback }
 );
 const PromoPitchModule = dynamic(
   () => import('./modules/PromoPitchModule').then((m) => m.PromoPitchModule),
-  { ssr: false, loading: ModuleSkeleton }
+  { ssr: false, loading: ModuleLoadingFallback }
 );
 const AffiliatesModule = dynamic(
   () => import('./modules/AffiliatesModule').then((m) => m.AffiliatesModule),
-  { ssr: false, loading: ModuleSkeleton }
+  { ssr: false, loading: ModuleLoadingFallback }
 );
 const GmailModule = dynamic(
   () => import('./modules/GmailModule').then((m) => m.GmailModule),
-  { ssr: false, loading: ModuleSkeleton }
+  { ssr: false, loading: ModuleLoadingFallback }
+);
+const AiAgentsModule = dynamic(
+  () => import('./modules/AiAgentsModule').then((m) => m.AiAgentsModule),
+  { ssr: false, loading: ModuleLoadingFallback }
 );
 
 interface PlatformWorkspaceProps {
@@ -258,6 +259,7 @@ export function PlatformWorkspace({ onShowPortal }: PlatformWorkspaceProps) {
         group: 'Comando',
         items: [
           { id: 'overview', label: 'Visão Geral', icon: LayoutDashboard },
+          { id: 'agents', label: '6 Agentes IA', icon: Bot },
           {
             id: 'crud',
             label: 'Gestor CRUD',
@@ -664,6 +666,14 @@ export function PlatformWorkspace({ onShowPortal }: PlatformWorkspaceProps) {
                     isAdmin={isAdmin}
                     data={workspace}
                     onRefresh={handleRefreshAll}
+                  />
+                )}
+                {activeTab === 'agents' && (
+                  <AiAgentsModule
+                    user={user}
+                    profile={profile}
+                    data={workspace}
+                    onNavigate={setActiveTab}
                   />
                 )}
                 {activeTab === 'gmail' && (

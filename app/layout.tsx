@@ -82,6 +82,11 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON_LD }}
         />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){if(typeof window==='undefined')return;var KEY='emk_early_chunk_reload_at';function reloadOnce(){try{var last=Number(window.sessionStorage.getItem(KEY)||'0');if(Date.now()-last>10000){window.sessionStorage.setItem(KEY,String(Date.now()));window.location.reload();}}catch(e){window.location.reload();}}function isChunkMsg(m){var s=String(m||'');return s.indexOf('Failed to load chunk')!==-1||s.indexOf('ChunkLoadError')!==-1||s.indexOf('Loading chunk')!==-1||s.indexOf('Failed to fetch dynamically imported module')!==-1;}window.addEventListener('error',function(e){var t=e&&e.target;if(t&&t.tagName==='SCRIPT'&&typeof t.src==='string'&&t.src.indexOf('/_next/static/chunks/')!==-1){reloadOnce();return;}if(isChunkMsg((e&&e.message)||(e&&e.error&&e.error.message))){reloadOnce();}},true);window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;if(isChunkMsg(typeof r==='string'?r:(r&&r.message)||r)){if(e&&e.preventDefault)e.preventDefault();reloadOnce();}});})();`,
+          }}
+        />
       </head>
       <body
         suppressHydrationWarning

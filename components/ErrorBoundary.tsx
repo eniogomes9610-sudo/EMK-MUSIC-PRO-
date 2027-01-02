@@ -33,6 +33,7 @@ export class ErrorBoundary extends React.Component<
     return (
       name === 'ChunkLoadError' ||
       msg.includes('ChunkLoadError') ||
+      msg.includes('Failed to load chunk') ||
       msg.includes('Loading chunk') ||
       msg.includes('Failed to fetch dynamically imported module')
     );
